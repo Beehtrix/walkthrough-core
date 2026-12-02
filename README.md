@@ -18,4 +18,4 @@ The first command after install lists one step at **250 ms**. The second exports
 
 Look at the step label: it says **Click · button**. Now open the example. The button has no visible text but `aria-labelledby` points to the text **Close menu**. Could the inspector show **Click · Close menu** instead? Start in `src/capture.ts`, where labels are first recorded. Add a synthetic DOM case for a referenced label and one for a masked label; do not expose masked text. Existing recordings keep their original evidence.
 
-Run `bun test src` before and after your change. See [CONTRIBUTING](CONTRIBUTING.md) for two more tasks and how a reviewed change reaches Walkthrough. For bug reports, share a synthetic example like this one rather than a recording of a private workspace.
+Run `bun test src` before and after your change. See [CONTRIBUTING](CONTRIBUTING.md) for open starter issues and how a reviewed change reaches Walkthrough. For bug reports, share a synthetic example like this one rather than a recording of a private workspace.

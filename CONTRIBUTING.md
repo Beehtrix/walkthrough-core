@@ -4,17 +4,17 @@ Core turns a browser recording into the steps people click in the inspector, the
 
 Run `bun install` and `bun test src` from this package. Tests use synthetic pages and recordings; no workspace account or API key is needed. Please reduce a capture problem to a small example rather than attaching a private recording.
 
-## Starter issues for the public release
+## Pick a starter issue
 
-| Task | Start here | What a reviewer will check |
-| --- | --- | --- |
-| Give icon-only buttons readable step names | `src/capture.ts` → `captureElement` | Capture the label of an icon button whose `aria-labelledby` references visible, non-private text. A new recording should show “Click · Close menu”; missing or private labels must fall back without leaking content. |
-| Name components with nested headings | `src/component.ts` → `captureComponent` | Extracting a panel with `<h2><span>Notifications</span></h2>` yields “Notifications” instead of “div component”. Use already-captured, permitted text; blocked or masked text must not become a name. |
-| Add a keyboard-menu regression example | `src/core.test.ts`, `src/export.ts` | A small synthetic menu opens with Enter and closes with Escape. Its exported evidence preserves the keys and timestamps and does not claim an unobserved mouse click. |
+- [Name icon buttons from accessible text](https://github.com/walkthrough-design/walkthrough-core/issues/1) has a PR in review. Check the issue before starting.
+- [Name captured components from nested headings](https://github.com/walkthrough-design/walkthrough-core/issues/3) starts in the component capture code.
+- [Keep separate clicks with the same timeline timestamp](https://github.com/walkthrough-design/walkthrough-core/issues/4) starts in the timeline builder.
+
+Use the linked issue's synthetic reproduction and pick one behaviour to fix.
 
 ## How a change reaches the app
 
-1. Pick one issue and include a small example of the current and expected output.
-2. Add a regression test, run it before the fix, then submit the fix and passing result together. For an examples-only contribution, show the example exercises the intended behavior.
-3. The maintainer reviews compatibility with existing recordings and privacy boundaries. The private app runs its relevant inspector/export browser test against the candidate revision before adopting it.
-4. For a separate public release, the public repository must become the source of truth. Pin the reviewed release in the app, ship it, then link the public PR in the release notes and credit its author. Do not maintain two hand-copied implementations.
+1. Add a regression test and show the current and expected output. Run `bun install --frozen-lockfile` and `bun test src`. Run the synthetic CLI example in the README. The public Core workflow runs these checks before merge.
+2. The maintainer reviews compatibility with stored recordings and checks what gets captured or exported. After merge, the exact public `main` commit becomes the adoption candidate. A package release is a separate step.
+3. The app maintainer reviews a patch from the previously pinned public commit to the new one. The app copies only approved source and synthetic fixture changes and checks any app-specific overlap by hand. The app runs the shared suite and relevant integration checks before it accepts the new commit.
+4. The app records the adopted public SHA and credits the contributor in the release notes when the change ships. A public merge does not automatically change the live app.
