@@ -86,8 +86,14 @@ test('offline replay clones evidence, blocks active URLs and inserts its own CSP
   const serialized = JSON.stringify(events);
   expect(JSON.stringify(recording.events)).toBe(original);
   expect(serialized).not.toContain('source.test');
-  expect(serialized).toContain('Content-Security-Policy');
   expect(serialized).toContain("connect-src 'none'");
+  expect(serialized).toContain('Content-Security-Policy');
+});
+
+test('offline replay drops preload image candidates', () => {
+  const link = { type: 2, id: 90, tagName: 'link', attributes: { rel: 'preload', as: 'image', imagesrcset: 'https://cdn.source.test/a.webp 1x', imagesizes: '100vw' }, childNodes: [] };
+  const serialized = JSON.stringify(sanitizeReplayEvents([{ type: 3, timestamp: 1, data: { source: 0, adds: [{ parentId: 1, nextId: null, node: link }], removes: [], texts: [], attributes: [{ id: 90, attributes: { imagesrcset: 'https://cdn.source.test/b.webp 1x' } }] } } as Recording['events'][number]]));
+  expect(serialized).not.toContain('source.test');
 });
 
 test('nested document attachments cannot replace the top-level replay or remove valid mutations', () => {
@@ -191,6 +197,25 @@ test('interaction scope preserves trigger/panel identities, keyboard targets and
   expect(reverse.trigger.element.nodeId).toBe(20);
   expect(reverse.panel.element.nodeId).toBe(21);
   expect(JSON.stringify(interactionRecording)).toBe(original);
+});
+
+test('the open checkpoint uses the first sample where trigger and panel have finished animating', () => {
+  const entering = { ...panelEvidence, element: { ...panel, styles: { ...panel.styles, opacity: '0' } } };
+  const settled = { ...panelEvidence, element: { ...panel, styles: { ...panel.styles, opacity: '1' }, animations: [] } };
+  const fading: Recording = { ...interactionRecording, observations: [
+    interactionRecording.observations[0]!,
+    { at: 50, trigger: 'state-change', element: { ...opened, animations: [{ name: 'background-color', keyframes: [], duration: 150, delay: 0, easing: 'ease', iterations: 1 }] }, panel: entering },
+    { at: 120, trigger: 'transitionend', element: { ...opened, animations: [] }, panel: { ...settled, structure: undefined } },
+    ...interactionRecording.observations.slice(2),
+  ] };
+  const context = buildInteraction(fading, interactionSelection)!;
+  expect(context.checkpoints.find(point => point.state === 'open')).toMatchObject({ at: 120, panel: { styles: { opacity: '1' } } });
+  expect(context.panel).toMatchObject({ at: 120, element: { styles: { opacity: '1' } }, structureAt: 50 });
+  expect(context.gaps.some(gap => gap.includes('mid-transition'))).toBe(false);
+  // Never settled: keep the first open sample and say so.
+  const moving = buildInteraction(interactionRecording, interactionSelection)!;
+  expect(moving.checkpoints.find(point => point.state === 'open')!.at).toBe(50);
+  expect(moving.gaps).toContain('The open state was only observed while an animation was running; its values may be mid-transition.');
 });
 
 test('input receipt time stays distinct from deferred evidence, validates bounds and remains selective', () => {

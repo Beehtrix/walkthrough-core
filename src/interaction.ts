@@ -21,10 +21,13 @@ export function buildInteraction(recording: Recording, selection: Selection): In
   const after = opening ? history.find(item => item.at > opening.at && state(item.element) === 'closed') : undefined;
   const start = before?.at ?? opening?.at ?? history[0]?.at ?? selection.at;
   const end = after?.at ?? history.at(-1)?.at ?? selection.at;
+  // The first open sample is usually taken as the entrance starts (panel opacity 0). Values come from the first sample where trigger and panel are at rest.
+  const settled = opening && history.find(item => item.at >= opening.at && item.at <= end && state(item.element) === 'open' && item.panel && !item.element.animations.length && !item.panel.element.animations.length);
+  const anchor = settled?.at ?? opening?.at ?? selection.at;
   const candidates = manual ? [] : history.filter(item => item.panel?.targetId === nearest!.panel!.targetId);
   const inInterval = candidates.filter(item => item.at >= start && item.at <= end);
   const openPanels = inInterval.filter(item => state(item.element) === 'open');
-  const panelSource = (openPanels.length ? openPanels : inInterval.length ? inInterval : candidates).reduce<Observation | undefined>((best, item) => !best || Math.abs(item.at - (opening?.at ?? selection.at)) < Math.abs(best.at - (opening?.at ?? selection.at)) ? item : best, undefined) ?? nearest;
+  const panelSource = (openPanels.length ? openPanels : inInterval.length ? inInterval : candidates).reduce<Observation | undefined>((best, item) => !best || Math.abs(item.at - anchor) < Math.abs(best.at - anchor) ? item : best, undefined) ?? nearest;
   const panelElement = manual?.element ?? panelSource!.panel!.element;
   const structures = candidates.filter(item => item.panel!.element.nodeId === panelElement.nodeId && item.panel!.structure);
   const openStructures = structures.filter(item => item.at >= start && item.at <= end && state(item.element) === 'open');
@@ -34,12 +37,13 @@ export function buildInteraction(recording: Recording, selection: Selection): In
   const ids = new Set([trigger.element.nodeId, panelElement.nodeId, ...(structure?.nodes.map(node => node.nodeId) ?? [])]);
   const events = recording.observations.filter(item => ((item.at >= start && item.at <= end) || (item.eventAt !== undefined && item.eventAt >= start && item.eventAt <= end)) && (ids.has(item.element.nodeId) || item.key));
   const inputStart = Math.min(start, ...events.map(item => item.eventAt ?? item.at));
-  const openPoint = opening && (history.find(item => item.at >= opening.at && item.at <= end && state(item.element) === 'open' && item.panel?.structure) ?? opening);
+  const openPoint = settled ?? (opening && (history.find(item => item.at >= opening.at && item.at <= end && state(item.element) === 'open' && item.panel?.structure) ?? opening));
   const checkpoints = [before, openPoint, after].filter((item): item is Observation => !!item).map(item => ({ at: item.at, state: state(item.element), element: item.element, ...(item.panel ? { panel: item.panel.element } : {}) }));
   const gaps = ['Observed event order does not recover original event handlers or prove causality.', 'External fonts/images and SVG/canvas shapes are not included in the structure reference; child-node animation and unvisited states may be unknown.'];
   if (!before) gaps.push('A closed state before opening was not observed.');
   if (!opening) gaps.push('An expanded open state was not observed.');
   if (!after) gaps.push('A closed state after opening was not observed.');
+  if (opening && !settled) gaps.push('The open state was only observed while an animation was running; its values may be mid-transition.');
   if (!structure) gaps.push('Panel structure was not captured.');
   else if (structure.truncated) gaps.push('Panel structure exceeds the bounded capture; omitted nodes/text are unknown.');
   if (!events.some(item => item.key)) gaps.push('No identified control key was captured for this interval.');

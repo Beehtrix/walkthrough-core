@@ -24,7 +24,7 @@ export function sanitizeReplayEvents(events: eventWithTime[]): eventWithTime[] {
     for (const key of Object.keys(node)) {
       if (key === 'attributes' && node[key] && typeof node[key] === 'object') {
         for (const attr of Object.keys(node[key])) {
-          if (/^(on|src$|srcset$|srcdoc$|href$|xlink:href$|action$|formaction$|data$|poster$|ping$|background$)/i.test(attr)) delete node[key][attr];
+          if (/^(on|src$|srcset$|srcdoc$|href$|xlink:href$|action$|formaction$|data$|poster$|ping$|background$|imagesrcset$)/i.test(attr)) delete node[key][attr];
           else if (typeof node[key][attr] === 'string') node[key][attr] = remoteCss(node[key][attr]);
         }
       }
