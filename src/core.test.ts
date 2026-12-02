@@ -96,6 +96,26 @@ test('offline replay drops preload image candidates', () => {
   expect(serialized).not.toContain('source.test');
 });
 
+test('offline replay keeps same-document references and small raster images, nothing that leaves the document', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const snapshot = (attributes: Record<string, string>, extra: Record<string, unknown> = {}) => JSON.stringify(sanitizeReplayEvents([{ type: 2, timestamp: 1, data: { initialOffset: { top: 0, left: 0 }, node: { type: 2, id: 1, tagName: 'div', attributes, childNodes: [], ...extra } } } as Recording['events'][number]]));
+  const css = (text: string) => JSON.parse(snapshot({}, { childNodes: [{ type: 3, id: 2, isStyle: true, textContent: text }] }))[0].data.node.childNodes[0].textContent;
+  // Kept, in their own context.
+  expect(snapshot({ href: '#icon', 'xlink:href': '#icon' }, { tagName: 'use', isSVG: true })).toContain('"href":"#icon","xlink:href":"#icon"');
+  expect(snapshot({ src: png }, { tagName: 'img' })).toContain(png);
+  expect(snapshot({ fill: 'url(#grad)', style: `mask-image:url("#m");background:url('${png}')` })).toContain(`"fill":"url(#grad)","style":"mask-image:url(\\"#m\\");background:url('${png}')"`);
+  expect(css(`.a{filter:url(#f)}.b{background:url(${png})}`)).toBe(`.a{filter:url(#f)}.b{background:url(${png})}`);
+  // Dropped: outside that context, other schemes, escapes, and anything too large.
+  expect(snapshot({ href: '#top' }, { tagName: 'a' })).not.toContain('#top');
+  expect(snapshot({ src: png }, { tagName: 'video' })).not.toContain('base64');
+  expect(snapshot({ srcset: `${png} 1x` }, { tagName: 'img' })).not.toContain('base64');
+  for (const url of ['https://x.test/a.png', '//x.test/a.png', '\\68ttps://x.test/a.png', '#a\\:b', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png,raw', 'data:text/html;base64,PGI+', 'blob:https://x.test/1', 'data:image/png;base64,AA AA', `data:image/png;base64,${'A'.repeat(256 * 1024)}`, '#a) url(https://x.test/b.png']) {
+    expect(css(`.x{background:url("${url}")}`)).toBe('.x{background:none}');
+    expect(snapshot({ src: url }, { tagName: 'img' })).not.toContain('"src"');
+  }
+  expect(css(`@import url(${png});.a{color:red}`)).toBe('.a{color:red}');
+});
+
 test('nested document attachments cannot replace the top-level replay or remove valid mutations', () => {
   const mutation = {
     type: 3, timestamp: 1150,
