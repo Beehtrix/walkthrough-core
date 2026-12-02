@@ -2,9 +2,15 @@ import type { eventWithTime } from '@rrweb/types';
 
 // Replay never fetches original assets. Archiving assets is a later fidelity step.
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; script-src 'none'";
+// Kept references never leave the document: a same-document fragment, or a small base64 raster image. Escaped
+// text never matches, so CSS escapes cannot spell an external URL.
+const MAX_EMBEDDED_IMAGE_BYTES = 256 * 1024;
+const fragment = (url: string) => /^#[A-Za-z_][\w.:-]{0,127}$/.test(url);
+const rasterImage = (url: string) => url.length <= MAX_EMBEDDED_IMAGE_BYTES && /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(url);
+const offline = (url: string) => fragment(url) || rasterImage(url);
 const remoteCss = (value: string) => value
-  .replace(/@import\b(?:[^;"'\\]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*(?:;|$)/gi, '')
-  .replace(/url\s*\((?:[^"'\\)]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*\)/gi, 'none');
+  .replace(/@import\b(?:url\s*\((?:[^"'\\)]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*\)|[^;"'\\]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*(?:;|$)/gi, '')
+  .replace(/url\s*\((?:[^"'\\)]|\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')*\)/gi, match => offline(match.slice(match.indexOf('(') + 1, -1).trim().replace(/^(["'])(.*)\1$/s, '$2')) ? match : 'none');
 
 export function sanitizeReplayEvents(events: eventWithTime[]): eventWithTime[] {
   const copy = structuredClone(events);
@@ -24,6 +30,10 @@ export function sanitizeReplayEvents(events: eventWithTime[]): eventWithTime[] {
     for (const key of Object.keys(node)) {
       if (key === 'attributes' && node[key] && typeof node[key] === 'object') {
         for (const attr of Object.keys(node[key])) {
+          const url = node[key][attr];
+          // Only in their own context: an SVG reference to an element of this document, or an img showing an embedded raster image.
+          if (/^(?:xlink:)?href$/i.test(attr) && node.isSVG === true && typeof url === 'string' && fragment(url)) continue;
+          if (/^src$/i.test(attr) && typeof node.tagName === 'string' && node.tagName.toLowerCase() === 'img' && typeof url === 'string' && rasterImage(url)) continue;
           if (/^(on|src$|srcset$|srcdoc$|href$|xlink:href$|action$|formaction$|data$|poster$|ping$|background$|imagesrcset$)/i.test(attr)) delete node[key][attr];
           else if (typeof node[key][attr] === 'string') node[key][attr] = remoteCss(node[key][attr]);
         }
